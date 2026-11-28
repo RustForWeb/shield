@@ -8,6 +8,7 @@ ignore = [
     { id = "RUSTSEC-2026-0258", reason = "No safe upgrade available for `h2` due to other depedencies." },
     { id = "RUSTSEC-2026-0443", reason = "No safe upgrade available for `actix-files` due to other depedencies." },
     { id = "RUSTSEC-2026-0543", reason = "No maintained version available for `chrono`." },
+    { id = "RUSTSEC-2026-0594", reason = "No safe upgrade available for `cookie` due to other depedencies." },
 ]
 yanked = "deny"
 
