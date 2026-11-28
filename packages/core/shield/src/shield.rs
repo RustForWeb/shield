@@ -19,6 +19,7 @@ use crate::{
     action::{Action, ActionForms, ActionMethodForm, ActionProviderForm},
     actions::SignOutAction,
     error::{ActionError, MethodError, ProviderError, SessionError, ShieldError},
+    hooks::ShieldHooks,
     method::ErasedMethod,
     options::ShieldOptions,
     request::Request,
@@ -34,6 +35,7 @@ pub struct Shield<U: User> {
     actions: Arc<HashMap<String, Arc<dyn Action>>>,
     methods: Arc<OrderedHashMap<String, Arc<dyn ErasedMethod>>>,
     options: ShieldOptions,
+    hooks: Vec<Arc<dyn ShieldHooks>>,
 }
 
 impl<U: User> Shield<U> {
@@ -60,7 +62,13 @@ impl<U: User> Shield<U> {
                     .collect(),
             ),
             options,
+            hooks: vec![],
         }
+    }
+
+    pub fn register_hooks<H: ShieldHooks + 'static>(mut self, hooks: H) -> Self {
+        self.hooks.push(Arc::new(hooks));
+        self
     }
 
     pub fn storage(&self) -> &dyn Storage<U> {
@@ -181,7 +189,16 @@ impl<U: User> Shield<U> {
             session_data.base.clone()
         };
 
-        let response = action.call(&base_session, request).await?;
+        let mut request = request;
+        for hook in &self.hooks {
+            request = hook.request(action_id, request).await?;
+        }
+
+        let mut response = action.call(&base_session, request).await?;
+
+        for hook in &self.hooks {
+            response = hook.response(action_id, response).await?;
+        }
 
         for session_action in &response.session_actions {
             session_action.call(&session).await?;
@@ -230,9 +247,22 @@ impl<U: User> Shield<U> {
             )
         };
 
-        let response = action
+        let mut request = request;
+        for hook in &self.hooks {
+            request = hook
+                .method_request(action_id, method_id, provider_id, request)
+                .await?;
+        }
+
+        let mut response = action
             .erased_call(provider, &base_session, &*method_session, request)
             .await?;
+
+        for hook in &self.hooks {
+            response = hook
+                .method_response(action_id, method_id, provider_id, response)
+                .await?;
+        }
 
         for session_action in &response.session_actions {
             session_action.call(&session).await?;
