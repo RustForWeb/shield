@@ -10,7 +10,7 @@ version.workspace = true
 
 [features]
 default = []
-utoipa = ["dep:utoipa", "shield/utoipa"]
+utoipa = ["dep:utoipa", "dep:utoipa-axum", "shield/utoipa"]
 
 [dependencies]
 axum = { workspace = true, features = ["macros"] }
@@ -19,4 +19,4 @@ serde_json.workspace = true
 shield.workspace = true
 shield-tower.workspace = true
 utoipa = { workspace = true, features = ["axum_extras"], optional = true }
-utoipa-axum.workspace = true
+utoipa-axum = { workspace = true, optional = true }
