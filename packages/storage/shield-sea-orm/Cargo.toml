@@ -18,8 +18,8 @@ all-methods = [
     "method-oidc",
 ]
 method-email = ["dep:shield-email"]
-method-oauth = ["dep:shield-oauth"]
-method-oidc = ["dep:shield-oidc"]
+method-oauth = ["dep:secrecy", "dep:shield-oauth"]
+method-oidc = ["dep:secrecy", "dep:shield-oidc"]
 # method-webauthn = ["dep:shield-webauthn"]
 utoipa = ["dep:utoipa", "shield/utoipa"]
 
@@ -28,7 +28,7 @@ async-trait.workspace = true
 chrono.workspace = true
 sea-orm.workspace = true
 sea-orm-migration.workspace = true
-secrecy.workspace = true
+secrecy = { workspace = true, optional = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 shield.workspace = true
