@@ -1,9 +1,11 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use sea_orm::{
     ActiveModelTrait, ActiveValue, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
     TransactionError, TransactionTrait, prelude::Uuid,
 };
-use shield::{CreateEmailAddress, CreateUser, Storage, StorageError, UpdateUser};
+use shield::{CreateEmailAddress, CreateUser, Storage, StorageError, StorageHooks, UpdateUser};
 
 #[cfg(feature = "entity")]
 use crate::entities::entity;
@@ -16,12 +18,18 @@ pub const SEA_ORM_STORAGE_ID: &str = "sea-orm";
 
 #[derive(Clone, Debug)]
 pub struct SeaOrmStorage {
+    hooks: Vec<Arc<dyn StorageHooks>>,
+
     pub(crate) database: DatabaseConnection,
 }
 
 impl SeaOrmStorage {
     pub fn new(database: DatabaseConnection) -> Self {
-        Self { database }
+        Self::new_with_hooks(database, vec![])
+    }
+
+    pub fn new_with_hooks(database: DatabaseConnection, hooks: Vec<Arc<dyn StorageHooks>>) -> Self {
+        Self { hooks, database }
     }
 
     pub(crate) fn parse_uuid(uuid: &str) -> Result<Uuid, StorageError> {
@@ -108,6 +116,8 @@ impl Storage<User> for SeaOrmStorage {
         user: CreateUser,
         email_address: CreateEmailAddress,
     ) -> Result<User, StorageError> {
+        let (user, email_address) = self.hooks.create_user(user, email_address).await?;
+
         #[cfg(feature = "entity")]
         type UserAndEntity = (user::Model, entity::Model);
 
@@ -215,6 +225,8 @@ impl Storage<User> for SeaOrmStorage {
     }
 
     async fn update_user(&self, user: UpdateUser) -> Result<User, StorageError> {
+        let user = self.hooks.update_user(user).await?;
+
         #[cfg(feature = "entity")]
         type UserAndEntity = (user::Model, entity::Model);
 
@@ -310,6 +322,8 @@ impl Storage<User> for SeaOrmStorage {
     }
 
     async fn delete_user(&self, user_id: &str) -> Result<(), StorageError> {
+        self.hooks.delete_user(user_id).await?;
+
         user::Entity::delete_by_id(Self::parse_uuid(user_id)?)
             .exec(&self.database)
             .await

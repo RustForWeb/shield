@@ -1,3 +1,5 @@
+use std::{fmt::Debug, sync::Arc};
+
 use async_trait::async_trait;
 
 use crate::{
@@ -28,7 +30,10 @@ pub trait Hooks: Send + Sync {
         provider_id: Option<&str>,
         response: Response,
     ) -> Result<Response, ShieldError>;
+}
 
+#[async_trait]
+pub trait StorageHooks: Debug + Send + Sync {
     async fn create_user(
         &self,
         user: CreateUser,
@@ -38,4 +43,40 @@ pub trait Hooks: Send + Sync {
     async fn update_user(&self, user: UpdateUser) -> Result<UpdateUser, StorageError>;
 
     async fn delete_user(&self, user_id: &str) -> Result<(), StorageError>;
+}
+
+#[async_trait]
+impl StorageHooks for Vec<Arc<dyn StorageHooks>> {
+    async fn create_user(
+        &self,
+        user: CreateUser,
+        email_address: CreateEmailAddress,
+    ) -> Result<(CreateUser, CreateEmailAddress), StorageError> {
+        let mut user = user;
+        let mut email_address = email_address;
+
+        for hook in self {
+            (user, email_address) = hook.create_user(user, email_address).await?;
+        }
+
+        Ok((user, email_address))
+    }
+
+    async fn update_user(&self, user: UpdateUser) -> Result<UpdateUser, StorageError> {
+        let mut user = user;
+
+        for hook in self {
+            user = hook.update_user(user).await?;
+        }
+
+        Ok(user)
+    }
+
+    async fn delete_user(&self, user_id: &str) -> Result<(), StorageError> {
+        for hook in self {
+            hook.delete_user(user_id).await?;
+        }
+
+        Ok(())
+    }
 }
