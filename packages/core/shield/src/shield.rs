@@ -59,7 +59,7 @@ impl<U: User + 'static> Shield<U> {
     where
         S: Storage<U> + 'static,
     {
-        let actions: Vec<Arc<dyn Action>> = vec![Arc::new(SignOutAction)];
+        let actions: Vec<Arc<dyn Action>> = vec![Arc::new(SignOutAction::new(options.clone()))];
         let mut action_map = HashMap::new();
 
         for action in actions {

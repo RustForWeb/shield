@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 
 use crate::{
+    ShieldOptions,
     action::Action,
     error::ShieldError,
     form::{Form, Input, InputType, InputTypeSubmit, InputValue},
@@ -12,7 +13,15 @@ use crate::{
 const ACTION_ID: &str = "sign-out";
 const ACTION_NAME: &str = "Sign out";
 
-pub struct SignOutAction;
+pub struct SignOutAction {
+    options: ShieldOptions,
+}
+
+impl SignOutAction {
+    pub fn new(options: ShieldOptions) -> Self {
+        Self { options }
+    }
+}
 
 #[async_trait]
 impl Action for SignOutAction {
@@ -56,6 +65,9 @@ impl Action for SignOutAction {
         _session: &BaseSession,
         _request: Request,
     ) -> Result<Response, ShieldError> {
-        Ok(Response::new(ResponseType::Default).session_action(SessionAction::Unauthenticate))
+        Ok(Response::new(ResponseType::Redirect(
+            self.options.sign_out_redirect.clone(),
+        ))
+        .session_action(SessionAction::Unauthenticate))
     }
 }
