@@ -5,10 +5,16 @@ use sea_orm::{
     ActiveModelTrait, ActiveValue, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
     TransactionError, TransactionTrait, prelude::Uuid,
 };
-use shield::{CreateEmailAddress, CreateUser, Storage, StorageError, StorageHooks, UpdateUser};
+use shield::{
+    CreateEmailAddress, CreateEmailAddressWithoutUserId, CreateUser, EmailAddress, Storage,
+    StorageError, StorageHooks, UpdateEmailAddress, UpdateUser,
+};
 
 #[cfg(feature = "entity")]
-use crate::entities::entity;
+use crate::{
+    entities::{EmailAddressToUser, entity},
+    user::EmailAddressWithUserId,
+};
 use crate::{
     entities::{email_address, user},
     user::User,
@@ -114,7 +120,7 @@ impl Storage<User> for SeaOrmStorage {
     async fn create_user(
         &self,
         user: CreateUser,
-        email_address: CreateEmailAddress,
+        email_address: CreateEmailAddressWithoutUserId,
     ) -> Result<User, StorageError> {
         let (user, email_address) = self.hooks.create_user(user, email_address).await?;
 
@@ -325,6 +331,239 @@ impl Storage<User> for SeaOrmStorage {
         self.hooks.delete_user(user_id).await?;
 
         user::Entity::delete_by_id(Self::parse_uuid(user_id)?)
+            .exec(&self.database)
+            .await
+            .map_err(|err| StorageError::Engine(err.to_string()))
+            .map(|_| ())
+    }
+
+    async fn email_address_by_id(
+        &self,
+        email_address_id: &str,
+    ) -> Result<Option<EmailAddress>, StorageError> {
+        #[cfg(feature = "entity")]
+        {
+            email_address::Entity::find_by_id(Self::parse_uuid(email_address_id)?)
+                .find_also_linked(EmailAddressToUser)
+                .one(&self.database)
+                .await
+                .map_err(|err| StorageError::Engine(err.to_string()))
+                .and_then(|email_address_and_user| {
+                    email_address_and_user
+                        .map(|(email_address, user)| {
+                            let user = user.ok_or_else(|| {
+                                StorageError::NotFound(
+                                    "Entity".to_owned(),
+                                    email_address.entity_id.to_string(),
+                                )
+                            })?;
+
+                            Ok(EmailAddressWithUserId(email_address, user.id).into())
+                        })
+                        .transpose()
+                })
+        }
+
+        #[cfg(not(feature = "entity"))]
+        {
+            email_address::Entity::find_by_id(Self::parse_uuid(email_address_id)?)
+                .one(&self.database)
+                .await
+                .map_err(|err| StorageError::Engine(err.to_string()))
+                .map(|email_address| email_address.map(Into::into))
+        }
+    }
+
+    async fn create_email_address(
+        &self,
+        email_address: CreateEmailAddress,
+    ) -> Result<EmailAddress, StorageError> {
+        let email_address = self
+            .database
+            .transaction::<_, EmailAddress, StorageError>(|database_transaction| {
+                Box::pin(async move {
+                    #[cfg(feature = "entity")]
+                    {
+                        let user =
+                            user::Entity::find_by_id(Self::parse_uuid(&email_address.user_id)?)
+                                .one(database_transaction)
+                                .await
+                                .map_err(|err| StorageError::Engine(err.to_string()))?
+                                .ok_or_else(|| {
+                                    StorageError::NotFound("User".to_owned(), email_address.user_id)
+                                })?;
+
+                        let active_model = email_address::ActiveModel {
+                            email: ActiveValue::Set(email_address.email),
+                            is_primary: ActiveValue::Set(email_address.is_primary),
+                            is_verified: ActiveValue::Set(email_address.is_verified),
+                            verification_token: ActiveValue::Set(email_address.verification_token),
+                            verification_token_expired_at: ActiveValue::Set(
+                                email_address.verification_token_expired_at,
+                            ),
+                            verified_at: ActiveValue::Set(email_address.verified_at),
+                            entity_id: ActiveValue::Set(user.entity_id),
+                            ..Default::default()
+                        };
+
+                        let email_address = active_model
+                            .insert(database_transaction)
+                            .await
+                            .map_err(|err| StorageError::Engine(err.to_string()))?;
+
+                        Ok(EmailAddressWithUserId(email_address, user.id).into())
+                    }
+
+                    #[cfg(not(feature = "entity"))]
+                    {
+                        let active_model = email_address::ActiveModel {
+                            email: ActiveValue::Set(email_address.email),
+                            is_primary: ActiveValue::Set(email_address.is_primary),
+                            is_verified: ActiveValue::Set(email_address.is_verified),
+                            verification_token: ActiveValue::Set(email_address.verification_token),
+                            verification_token_expired_at: ActiveValue::Set(
+                                email_address.verification_token_expired_at,
+                            ),
+                            verified_at: ActiveValue::Set(email_address.verified_at),
+                            user_id: ActiveValue::Set(Self::parse_uuid(&email_address.user_id)?),
+                            ..Default::default()
+                        };
+
+                        let email_address = active_model
+                            .insert(database_transaction)
+                            .await
+                            .map_err(|err| StorageError::Engine(err.to_string()))?;
+
+                        Ok(email_address.into())
+                    }
+                })
+            })
+            .await
+            .map_err(|err| match err {
+                TransactionError::Connection(err) => StorageError::Engine(err.to_string()),
+                TransactionError::Transaction(err) => err,
+            })?;
+
+        Ok(email_address)
+    }
+
+    async fn update_email_address(
+        &self,
+        email_address: UpdateEmailAddress,
+    ) -> Result<EmailAddress, StorageError> {
+        let email_address = self
+            .database
+            .transaction::<_, EmailAddress, StorageError>(|database_transaction| {
+                Box::pin(async move {
+                    #[cfg(feature = "entity")]
+                    {
+                        let (model, user) = email_address::Entity::find()
+                            .find_also_linked(EmailAddressToUser)
+                            .filter(
+                                email_address::Column::Id.eq(Self::parse_uuid(&email_address.id)?),
+                            )
+                            .one(database_transaction)
+                            .await
+                            .map_err(|err| StorageError::Engine(err.to_string()))?
+                            .ok_or_else(|| {
+                                StorageError::NotFound(
+                                    "EmailAddress".to_owned(),
+                                    email_address.id.clone(),
+                                )
+                            })?;
+
+                        let user = user.ok_or_else(|| {
+                            StorageError::NotFound("Entity".to_owned(), model.entity_id.to_string())
+                        })?;
+
+                        let mut active_model: email_address::ActiveModel = model.into();
+
+                        if let Some(is_primary) = email_address.is_primary {
+                            active_model.is_primary = ActiveValue::Set(is_primary);
+                        }
+                        if let Some(is_verified) = email_address.is_verified {
+                            active_model.is_verified = ActiveValue::Set(is_verified);
+                        }
+                        if let Some(verification_token) = email_address.verification_token {
+                            active_model.verification_token = ActiveValue::Set(verification_token);
+                        }
+                        if let Some(verification_token_expired_at) =
+                            email_address.verification_token_expired_at
+                        {
+                            active_model.verification_token_expired_at =
+                                ActiveValue::Set(verification_token_expired_at);
+                        }
+                        if let Some(verified_at) = email_address.verified_at {
+                            active_model.verified_at = ActiveValue::Set(verified_at);
+                        }
+
+                        let email_address = active_model
+                            .update(database_transaction)
+                            .await
+                            .map_err(|err| StorageError::Engine(err.to_string()))?;
+
+                        Ok(EmailAddressWithUserId(email_address, user.id).into())
+                    }
+
+                    #[cfg(not(feature = "entity"))]
+                    {
+                        let model = email_address::Entity::find()
+                            .filter(
+                                email_address::Column::Id.eq(Self::parse_uuid(&email_address.id)?),
+                            )
+                            .one(database_transaction)
+                            .await
+                            .map_err(|err| StorageError::Engine(err.to_string()))?
+                            .ok_or_else(|| {
+                                StorageError::NotFound(
+                                    "EmailAddress".to_owned(),
+                                    email_address.id.clone(),
+                                )
+                            })?;
+
+                        let mut active_model: email_address::ActiveModel = model.into();
+
+                        if let Some(is_primary) = email_address.is_primary {
+                            active_model.is_primary = ActiveValue::Set(is_primary);
+                        }
+                        if let Some(is_verified) = email_address.is_verified {
+                            active_model.is_verified = ActiveValue::Set(is_verified);
+                        }
+                        if let Some(verification_token) = email_address.verification_token {
+                            active_model.verification_token = ActiveValue::Set(verification_token);
+                        }
+                        if let Some(verification_token_expired_at) =
+                            email_address.verification_token_expired_at
+                        {
+                            active_model.verification_token_expired_at =
+                                ActiveValue::Set(verification_token_expired_at);
+                        }
+                        if let Some(verified_at) = email_address.verified_at {
+                            active_model.verified_at = ActiveValue::Set(verified_at);
+                        }
+
+                        let email_address = active_model
+                            .update(database_transaction)
+                            .await
+                            .map_err(|err| StorageError::Engine(err.to_string()))?;
+
+                        Ok(email_address.into())
+                    }
+                })
+            })
+            .await
+            .map_err(|err| match err {
+                TransactionError::Connection(err) => StorageError::Engine(err.to_string()),
+                TransactionError::Transaction(err) => err,
+            })?;
+
+        Ok(email_address)
+    }
+
+    async fn delete_email_address(&self, email_address_id: &str) -> Result<(), StorageError> {
+        self.hooks.delete_email_address(email_address_id).await?;
+
+        email_address::Entity::delete_by_id(Self::parse_uuid(email_address_id)?)
             .exec(&self.database)
             .await
             .map_err(|err| StorageError::Engine(err.to_string()))

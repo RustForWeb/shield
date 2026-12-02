@@ -10,9 +10,9 @@ use openidconnect::{
 };
 use secrecy::SecretString;
 use shield::{
-    ConfigurationError, CreateEmailAddress, CreateUser, Form, MethodAction, MethodSession, Request,
-    RequestMethod, Response, ResponseType, SessionAction, ShieldError, SignInCallbackAction,
-    UpdateUser, User, erased_method_action,
+    ConfigurationError, CreateEmailAddressWithoutUserId, CreateUser, Form, MethodAction,
+    MethodSession, Request, RequestMethod, Response, ResponseType, SessionAction, ShieldError,
+    SignInCallbackAction, UpdateUser, User, erased_method_action,
 };
 use tracing::debug;
 
@@ -57,7 +57,7 @@ impl<U: User> OidcSignInCallbackAction<U> {
                                 .name()
                                 .and_then(|name| name.get(None).map(|name| name.to_string())),
                         },
-                        CreateEmailAddress {
+                        CreateEmailAddressWithoutUserId {
                             email: email.to_string(),
                             is_primary: true,
                             // TODO: from claim?

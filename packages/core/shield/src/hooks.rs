@@ -6,7 +6,10 @@ use crate::{
     error::{ShieldError, StorageError},
     request::Request,
     response::Response,
-    user::{CreateEmailAddress, CreateUser, UpdateUser},
+    user::{
+        CreateEmailAddress, CreateEmailAddressWithoutUserId, CreateUser, UpdateEmailAddress,
+        UpdateUser,
+    },
 };
 
 #[async_trait]
@@ -37,12 +40,24 @@ pub trait StorageHooks: Debug + Send + Sync {
     async fn create_user(
         &self,
         user: CreateUser,
-        email_address: CreateEmailAddress,
-    ) -> Result<(CreateUser, CreateEmailAddress), StorageError>;
+        email_address: CreateEmailAddressWithoutUserId,
+    ) -> Result<(CreateUser, CreateEmailAddressWithoutUserId), StorageError>;
 
     async fn update_user(&self, user: UpdateUser) -> Result<UpdateUser, StorageError>;
 
     async fn delete_user(&self, user_id: &str) -> Result<(), StorageError>;
+
+    async fn create_email_address(
+        &self,
+        email_address: CreateEmailAddress,
+    ) -> Result<CreateEmailAddress, StorageError>;
+
+    async fn update_email_address(
+        &self,
+        email_address: UpdateEmailAddress,
+    ) -> Result<UpdateEmailAddress, StorageError>;
+
+    async fn delete_email_address(&self, email_address_id: &str) -> Result<(), StorageError>;
 }
 
 #[async_trait]
@@ -50,8 +65,8 @@ impl StorageHooks for Vec<Arc<dyn StorageHooks>> {
     async fn create_user(
         &self,
         user: CreateUser,
-        email_address: CreateEmailAddress,
-    ) -> Result<(CreateUser, CreateEmailAddress), StorageError> {
+        email_address: CreateEmailAddressWithoutUserId,
+    ) -> Result<(CreateUser, CreateEmailAddressWithoutUserId), StorageError> {
         let mut user = user;
         let mut email_address = email_address;
 
@@ -75,6 +90,40 @@ impl StorageHooks for Vec<Arc<dyn StorageHooks>> {
     async fn delete_user(&self, user_id: &str) -> Result<(), StorageError> {
         for hook in self {
             hook.delete_user(user_id).await?;
+        }
+
+        Ok(())
+    }
+
+    async fn create_email_address(
+        &self,
+        email_address: CreateEmailAddress,
+    ) -> Result<CreateEmailAddress, StorageError> {
+        let mut email_address = email_address;
+
+        for hook in self {
+            email_address = hook.create_email_address(email_address).await?;
+        }
+
+        Ok(email_address)
+    }
+
+    async fn update_email_address(
+        &self,
+        email_address: UpdateEmailAddress,
+    ) -> Result<UpdateEmailAddress, StorageError> {
+        let mut email_address = email_address;
+
+        for hook in self {
+            email_address = hook.update_email_address(email_address).await?;
+        }
+
+        Ok(email_address)
+    }
+
+    async fn delete_email_address(&self, email_address_id: &str) -> Result<(), StorageError> {
+        for hook in self {
+            hook.delete_email_address(email_address_id).await?;
         }
 
         Ok(())
