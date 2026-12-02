@@ -1,6 +1,14 @@
 use thiserror::Error;
 
 #[derive(Debug, Error)]
+pub enum DuplicateError {
+    #[error("duplicate action `{0}`")]
+    Action(String),
+    #[error("duplicate method `{0}`")]
+    Method(String),
+}
+
+#[derive(Debug, Error)]
 pub enum MethodError {
     #[error("method `{0}` not found")]
     NotFound(String),

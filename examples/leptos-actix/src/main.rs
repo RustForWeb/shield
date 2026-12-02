@@ -63,7 +63,8 @@ async fn main() -> std::io::Result<()> {
                 ),
             ],
             ShieldOptions::default(),
-        );
+        )
+        .unwrap();
         let shield_middleware = ShieldMiddleware::new(shield.clone());
 
         // Initialize app
