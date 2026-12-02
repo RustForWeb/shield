@@ -18,7 +18,7 @@ use crate::path::{ActionPathParams, MethodActionPathParams};
 use crate::{
     action::{Action, ActionForms, ActionMethodForm, ActionProviderForm},
     actions::SignOutAction,
-    error::{ActionError, MethodError, ProviderError, SessionError, ShieldError},
+    error::{ActionError, DuplicateError, MethodError, ProviderError, SessionError, ShieldError},
     hooks::Hooks,
     method::ErasedMethod,
     options::ShieldOptions,
@@ -39,7 +39,11 @@ pub struct Shield<U: User> {
 }
 
 impl<U: User + 'static> Shield<U> {
-    pub fn new<S>(storage: S, methods: Vec<Arc<dyn ErasedMethod>>, options: ShieldOptions) -> Self
+    pub fn new<S>(
+        storage: S,
+        methods: Vec<Arc<dyn ErasedMethod>>,
+        options: ShieldOptions,
+    ) -> Result<Self, DuplicateError>
     where
         S: Storage<U> + 'static,
     {
@@ -51,31 +55,43 @@ impl<U: User + 'static> Shield<U> {
         methods: Vec<Arc<dyn ErasedMethod>>,
         options: ShieldOptions,
         hooks: Vec<Arc<dyn Hooks>>,
-    ) -> Self
+    ) -> Result<Self, DuplicateError>
     where
         S: Storage<U> + 'static,
     {
-        let actions: [Arc<dyn Action>; 1] = [Arc::new(SignOutAction)];
+        let actions: Vec<Arc<dyn Action>> = vec![Arc::new(SignOutAction)];
+        let mut action_map = HashMap::new();
 
-        // TOOD: Check for duplicate action and method IDs.
+        for action in actions {
+            match action_map.entry(action.id().to_owned()) {
+                std::collections::hash_map::Entry::Occupied(entry) => {
+                    return Err(DuplicateError::Action(entry.key().clone()));
+                }
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    entry.insert(action);
+                }
+            }
+        }
 
-        Self {
+        let mut method_map = OrderedHashMap::new();
+        for method in methods {
+            match method_map.entry(method.erased_id()) {
+                ordered_hash_map::ordered_map::Entry::Occupied(entry) => {
+                    return Err(DuplicateError::Method(entry.key().clone()));
+                }
+                ordered_hash_map::ordered_map::Entry::Vacant(entry) => {
+                    entry.insert(method);
+                }
+            }
+        }
+
+        Ok(Self {
             storage: Arc::new(StorageWithHooks::new(storage, hooks.clone())),
-            actions: Arc::new(
-                actions
-                    .into_iter()
-                    .map(|action| (action.id().to_owned(), action))
-                    .collect(),
-            ),
-            methods: Arc::new(
-                methods
-                    .into_iter()
-                    .map(|method| (method.erased_id(), method))
-                    .collect(),
-            ),
+            actions: Arc::new(action_map),
+            methods: Arc::new(method_map),
             options,
             hooks,
-        }
+        })
     }
 
     pub fn storage(&self) -> &dyn Storage<U> {
@@ -117,54 +133,54 @@ impl<U: User + 'static> Shield<U> {
         if let Some(action) = self.actions.get(action_id) {
             action_name = Some(action.name().to_owned());
             forms = action.forms().await?;
-        }
-
-        for (method_id, method) in self.methods.iter() {
-            let Some(action) = method.erased_action_by_id(action_id) else {
-                continue;
-            };
-
-            let (base_session, method_session) = {
-                let session_data = session.data();
-                let session_data = session_data
-                    .lock()
-                    .map_err(|err| SessionError::Lock(err.to_string()))?;
-
-                (
-                    session_data.base.clone(),
-                    method.erased_deserialize_session(session_data.method_str(method_id))?,
-                )
-            };
-
-            let name = action.erased_name();
-            if let Some(action_name) = &action_name
-                && *action_name != name
-            {
-                warn!("Action name mismatch `{}` != `{}`", action_name, name);
-            }
-            action_name = Some(name);
-
-            let mut provider_forms = vec![];
-            for (provider_id, provider) in method.erased_providers().await? {
-                if !action.erased_condition(&*provider, &base_session, &*method_session)? {
+        } else {
+            for (method_id, method) in self.methods.iter() {
+                let Some(action) = method.erased_action_by_id(action_id) else {
                     continue;
+                };
+
+                let (base_session, method_session) = {
+                    let session_data = session.data();
+                    let session_data = session_data
+                        .lock()
+                        .map_err(|err| SessionError::Lock(err.to_string()))?;
+
+                    (
+                        session_data.base.clone(),
+                        method.erased_deserialize_session(session_data.method_str(method_id))?,
+                    )
+                };
+
+                let name = action.erased_name();
+                if let Some(action_name) = &action_name
+                    && *action_name != name
+                {
+                    warn!("Action name mismatch `{}` != `{}`", action_name, name);
+                }
+                action_name = Some(name);
+
+                let mut provider_forms = vec![];
+                for (provider_id, provider) in method.erased_providers().await? {
+                    if !action.erased_condition(&*provider, &base_session, &*method_session)? {
+                        continue;
+                    }
+
+                    let forms = action.erased_forms(provider).await?;
+                    for form in forms {
+                        provider_forms.push(ActionProviderForm {
+                            id: provider_id.clone(),
+                            form,
+                        });
+                    }
                 }
 
-                let forms = action.erased_forms(provider).await?;
-                for form in forms {
-                    provider_forms.push(ActionProviderForm {
-                        id: provider_id.clone(),
-                        form,
-                    });
-                }
+                provider_forms.sort_by(|a, b| a.id.cmp(&b.id));
+
+                method_forms.push(ActionMethodForm {
+                    id: method_id.clone(),
+                    provider_forms,
+                });
             }
-
-            provider_forms.sort_by(|a, b| a.id.cmp(&b.id));
-
-            method_forms.push(ActionMethodForm {
-                id: method_id.clone(),
-                provider_forms,
-            });
         }
 
         Ok(ActionForms {
@@ -422,7 +438,8 @@ mod tests {
 
     #[test]
     fn test_storage() {
-        let shield = Shield::new(TestStorage::default(), vec![], ShieldOptions::default());
+        let shield = Shield::new(TestStorage::default(), vec![], ShieldOptions::default())
+            .expect("valid configuration");
 
         assert_eq!(TEST_STORAGE_ID, shield.storage().id());
     }

@@ -63,7 +63,8 @@ async fn main() {
                 .build(),
         ))],
         ShieldOptions::default(),
-    );
+    )
+    .unwrap();
     let shield_layer = ShieldLayer::new(shield.clone());
 
     // Initialize router

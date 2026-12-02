@@ -67,7 +67,8 @@ async fn main() {
             ),
         ],
         ShieldOptions::default(),
-    );
+    )
+    .unwrap();
     let shield_layer = ShieldLayer::new(shield.clone());
 
     // Initialize API router
