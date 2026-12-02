@@ -9,9 +9,9 @@ use oauth2::{
 use secrecy::SecretString;
 use serde_json::Value;
 use shield::{
-    ConfigurationError, CreateEmailAddress, CreateUser, Form, MethodAction, MethodSession, Request,
-    RequestMethod, Response, ResponseType, SessionAction, ShieldError, SignInCallbackAction,
-    UpdateUser, User, erased_method_action,
+    ConfigurationError, CreateEmailAddressWithoutUserId, CreateUser, Form, MethodAction,
+    MethodSession, Request, RequestMethod, Response, ResponseType, SessionAction, ShieldError,
+    SignInCallbackAction, UpdateUser, User, erased_method_action,
 };
 
 use crate::{
@@ -52,7 +52,7 @@ impl<U: User> OauthSignInCallbackAction<U> {
                         CreateUser {
                             name: name.map(ToOwned::to_owned),
                         },
-                        CreateEmailAddress {
+                        CreateEmailAddressWithoutUserId {
                             email: email.to_string(),
                             is_primary: true,
                             // TODO: from claim?

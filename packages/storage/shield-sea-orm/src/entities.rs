@@ -18,3 +18,22 @@ pub mod oauth_provider_connection;
 pub mod oidc_provider;
 #[cfg(feature = "method-oidc")]
 pub mod oidc_provider_connection;
+
+#[cfg(feature = "entity")]
+use sea_orm::{Linked, RelationDef, RelationTrait};
+
+#[cfg(feature = "entity")]
+pub struct EmailAddressToUser;
+
+#[cfg(feature = "entity")]
+impl Linked for EmailAddressToUser {
+    type FromEntity = email_address::Entity;
+    type ToEntity = user::Entity;
+
+    fn link(&self) -> Vec<RelationDef> {
+        vec![
+            email_address::Relation::Entity.def(),
+            user::Relation::Entity.def().rev(),
+        ]
+    }
+}

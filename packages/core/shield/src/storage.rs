@@ -2,7 +2,10 @@ use async_trait::async_trait;
 
 use crate::{
     error::StorageError,
-    user::{CreateEmailAddress, CreateUser, UpdateUser, User},
+    user::{
+        CreateEmailAddress, CreateEmailAddressWithoutUserId, CreateUser, EmailAddress,
+        UpdateEmailAddress, UpdateUser, User,
+    },
 };
 
 #[async_trait]
@@ -16,14 +19,29 @@ pub trait Storage<U: User>: Send + Sync {
     async fn create_user(
         &self,
         user: CreateUser,
-        email_address: CreateEmailAddress,
+        email_address: CreateEmailAddressWithoutUserId,
     ) -> Result<U, StorageError>;
 
     async fn update_user(&self, user: UpdateUser) -> Result<U, StorageError>;
 
     async fn delete_user(&self, user_id: &str) -> Result<(), StorageError>;
 
-    // TODO: create, update, delete email address
+    async fn email_address_by_id(
+        &self,
+        email_address_id: &str,
+    ) -> Result<Option<EmailAddress>, StorageError>;
+
+    async fn create_email_address(
+        &self,
+        email_address: CreateEmailAddress,
+    ) -> Result<EmailAddress, StorageError>;
+
+    async fn update_email_address(
+        &self,
+        email_address: UpdateEmailAddress,
+    ) -> Result<EmailAddress, StorageError>;
+
+    async fn delete_email_address(&self, email_address_id: &str) -> Result<(), StorageError>;
 }
 
 #[cfg(test)]
@@ -33,7 +51,10 @@ pub(crate) mod tests {
     use crate::{
         error::StorageError,
         storage::Storage,
-        user::{CreateEmailAddress, CreateUser, UpdateUser, tests::TestUser},
+        user::{
+            CreateEmailAddress, CreateEmailAddressWithoutUserId, CreateUser, EmailAddress,
+            UpdateEmailAddress, UpdateUser, tests::TestUser,
+        },
     };
 
     pub const TEST_STORAGE_ID: &str = "test";
@@ -58,7 +79,7 @@ pub(crate) mod tests {
         async fn create_user(
             &self,
             _user: CreateUser,
-            _email_address: CreateEmailAddress,
+            _email_address: CreateEmailAddressWithoutUserId,
         ) -> Result<TestUser, StorageError> {
             todo!("create_user")
         }
@@ -69,6 +90,31 @@ pub(crate) mod tests {
 
         async fn delete_user(&self, _user_id: &str) -> Result<(), StorageError> {
             todo!("delete_user")
+        }
+
+        async fn email_address_by_id(
+            &self,
+            _email_address_id: &str,
+        ) -> Result<Option<EmailAddress>, StorageError> {
+            todo!("email_address_by_id")
+        }
+
+        async fn create_email_address(
+            &self,
+            _email_address: CreateEmailAddress,
+        ) -> Result<EmailAddress, StorageError> {
+            todo!("create_email_address")
+        }
+
+        async fn update_email_address(
+            &self,
+            _email_address: UpdateEmailAddress,
+        ) -> Result<EmailAddress, StorageError> {
+            todo!("update_email_address")
+        }
+
+        async fn delete_email_address(&self, _email_address_id: &str) -> Result<(), StorageError> {
+            todo!("delete_email_address")
         }
     }
 }

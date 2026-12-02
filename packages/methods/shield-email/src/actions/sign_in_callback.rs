@@ -4,9 +4,10 @@ use async_trait::async_trait;
 use chrono::Utc;
 use serde::Deserialize;
 use shield::{
-    CreateEmailAddress, CreateUser, Form, Input, InputType, InputTypeEmail, InputTypeSubmit,
-    InputTypeText, InputValue, MethodAction, MethodSession, Request, RequestMethod, Response,
-    ResponseType, SessionAction, ShieldError, SignInCallbackAction, User, erased_method_action,
+    CreateEmailAddressWithoutUserId, CreateUser, Form, Input, InputType, InputTypeEmail,
+    InputTypeSubmit, InputTypeText, InputValue, MethodAction, MethodSession, Request,
+    RequestMethod, Response, ResponseType, SessionAction, ShieldError, SignInCallbackAction, User,
+    erased_method_action,
 };
 
 use crate::{
@@ -138,7 +139,7 @@ impl<U: User + 'static> MethodAction<EmailProvider, ()> for EmailSignInCallbackA
                 self.storage
                     .create_user(
                         CreateUser { name: None },
-                        CreateEmailAddress {
+                        CreateEmailAddressWithoutUserId {
                             email: email_auth_token.email,
                             is_primary: true,
                             is_verified: true,

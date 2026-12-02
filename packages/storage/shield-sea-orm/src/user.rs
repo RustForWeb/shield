@@ -128,7 +128,7 @@ impl From<email_address::Model> for EmailAddress {
     }
 }
 
-struct EmailAddressWithUserId(email_address::Model, Uuid);
+pub(crate) struct EmailAddressWithUserId(pub(crate) email_address::Model, pub(crate) Uuid);
 
 impl From<EmailAddressWithUserId> for EmailAddress {
     fn from(EmailAddressWithUserId(value, user_id): EmailAddressWithUserId) -> Self {

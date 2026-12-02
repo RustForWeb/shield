@@ -47,6 +47,16 @@ pub struct EmailAddress {
 }
 
 #[derive(Clone, Debug)]
+pub struct CreateEmailAddressWithoutUserId {
+    pub email: String,
+    pub is_primary: bool,
+    pub is_verified: bool,
+    pub verification_token: Option<String>,
+    pub verification_token_expired_at: Option<DateTime<FixedOffset>>,
+    pub verified_at: Option<DateTime<FixedOffset>>,
+}
+
+#[derive(Clone, Debug)]
 pub struct CreateEmailAddress {
     pub email: String,
     pub is_primary: bool,
@@ -54,6 +64,7 @@ pub struct CreateEmailAddress {
     pub verification_token: Option<String>,
     pub verification_token_expired_at: Option<DateTime<FixedOffset>>,
     pub verified_at: Option<DateTime<FixedOffset>>,
+    pub user_id: String,
 }
 
 #[derive(Clone, Debug)]
