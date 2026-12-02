@@ -25,7 +25,7 @@ use crate::{
     request::Request,
     response::ResponseType,
     session::Session,
-    storage::{Storage, StorageWithHooks},
+    storage::Storage,
     user::User,
 };
 
@@ -86,7 +86,7 @@ impl<U: User + 'static> Shield<U> {
         }
 
         Ok(Self {
-            storage: Arc::new(StorageWithHooks::new(storage, hooks.clone())),
+            storage: Arc::new(storage),
             actions: Arc::new(action_map),
             methods: Arc::new(method_map),
             options,

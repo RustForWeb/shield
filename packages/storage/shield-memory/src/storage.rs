@@ -2,7 +2,8 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use shield::{
-    CreateEmailAddress, CreateUser, EmailAddress, Storage, StorageError, UpdateUser, User as _,
+    CreateEmailAddress, CreateUser, EmailAddress, Storage, StorageError, StorageHooks, UpdateUser,
+    User as _,
 };
 use uuid::Uuid;
 
@@ -12,6 +13,8 @@ pub const MEMORY_STORAGE_ID: &str = "memory";
 
 #[derive(Clone, Debug, Default)]
 pub struct MemoryStorage {
+    hooks: Vec<Arc<dyn StorageHooks>>,
+
     pub(crate) users: Arc<Mutex<Vec<User>>>,
     #[cfg(feature = "method-email")]
     pub(crate) email: crate::methods::email::EmailMemoryStorage,
@@ -23,7 +26,14 @@ pub struct MemoryStorage {
 
 impl MemoryStorage {
     pub fn new() -> Self {
-        Self::default()
+        Self::new_with_hooks(vec![])
+    }
+
+    pub fn new_with_hooks(hooks: Vec<Arc<dyn StorageHooks>>) -> Self {
+        Self {
+            hooks,
+            ..Self::default()
+        }
     }
 }
 
@@ -62,6 +72,8 @@ impl Storage<User> for MemoryStorage {
         user: CreateUser,
         email_address: CreateEmailAddress,
     ) -> Result<User, StorageError> {
+        let (user, email_address) = self.hooks.create_user(user, email_address).await?;
+
         let user_id = Uuid::new_v4().to_string();
 
         let user = User {
@@ -88,6 +100,8 @@ impl Storage<User> for MemoryStorage {
     }
 
     async fn update_user(&self, user: UpdateUser) -> Result<User, StorageError> {
+        let user = self.hooks.update_user(user).await?;
+
         let mut users = self
             .users
             .lock()
@@ -106,6 +120,8 @@ impl Storage<User> for MemoryStorage {
     }
 
     async fn delete_user(&self, user_id: &str) -> Result<(), StorageError> {
+        self.hooks.delete_user(user_id).await?;
+
         self.users
             .lock()
             .map_err(|err| StorageError::Engine(err.to_string()))?
