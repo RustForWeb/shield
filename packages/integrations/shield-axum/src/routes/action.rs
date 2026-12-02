@@ -31,7 +31,7 @@ use crate::{ExtractSession, ExtractShield, RouteError};
         )
     )
 )]
-pub async fn action<U: User>(
+pub async fn action<U: User + 'static>(
     Path(ActionPathParams { action_id }): Path<ActionPathParams>,
     ExtractShield(shield): ExtractShield<U>,
     ExtractSession(session): ExtractSession,
@@ -74,7 +74,7 @@ pub async fn action<U: User>(
         )
     )
 )]
-pub async fn method_action<U: User>(
+pub async fn method_action<U: User + 'static>(
     Path(MethodActionPathParams {
         action_id,
         method_id,

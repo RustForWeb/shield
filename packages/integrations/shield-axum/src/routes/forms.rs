@@ -23,7 +23,7 @@ use crate::{ExtractSession, ExtractShield, RouteError};
         )
     )
 )]
-pub async fn forms<U: User>(
+pub async fn forms<U: User + 'static>(
     Path(ActionFormsPathParams { action_id, .. }): Path<ActionFormsPathParams>,
     ExtractShield(shield): ExtractShield<U>,
     ExtractSession(session): ExtractSession,
