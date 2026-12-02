@@ -1,9 +1,14 @@
 use async_trait::async_trait;
 
-use crate::{error::ShieldError, request::Request, response::Response};
+use crate::{
+    error::{ShieldError, StorageError},
+    request::Request,
+    response::Response,
+    user::{CreateEmailAddress, CreateUser, UpdateUser},
+};
 
 #[async_trait]
-pub trait ShieldHooks: Send + Sync {
+pub trait Hooks: Send + Sync {
     async fn request(&self, action_id: &str, request: Request) -> Result<Request, ShieldError>;
 
     async fn response(&self, action_id: &str, response: Response) -> Result<Response, ShieldError>;
@@ -23,4 +28,14 @@ pub trait ShieldHooks: Send + Sync {
         provider_id: Option<&str>,
         response: Response,
     ) -> Result<Response, ShieldError>;
+
+    async fn create_user(
+        &self,
+        user: CreateUser,
+        email_address: CreateEmailAddress,
+    ) -> Result<(CreateUser, CreateEmailAddress), StorageError>;
+
+    async fn update_user(&self, user: UpdateUser) -> Result<UpdateUser, StorageError>;
+
+    async fn delete_user(&self, user_id: &str) -> Result<(), StorageError>;
 }

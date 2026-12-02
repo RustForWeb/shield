@@ -42,7 +42,7 @@ impl<U: User> OauthSignInCallbackAction<U> {
                     "\
                 Email address `{email}` is already used by another account. \
                 To link a new provider, sign in to with your exising account first. \
-                If this is not your account, please contact support for assistence.\
+                If this is not your account, please contact support for assistance.\
                 "
                     .to_owned(),
                 )),

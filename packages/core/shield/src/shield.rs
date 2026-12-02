@@ -19,13 +19,13 @@ use crate::{
     action::{Action, ActionForms, ActionMethodForm, ActionProviderForm},
     actions::SignOutAction,
     error::{ActionError, MethodError, ProviderError, SessionError, ShieldError},
-    hooks::ShieldHooks,
+    hooks::Hooks,
     method::ErasedMethod,
     options::ShieldOptions,
     request::Request,
     response::ResponseType,
     session::Session,
-    storage::Storage,
+    storage::{Storage, StorageWithHooks},
     user::User,
 };
 
@@ -35,11 +35,23 @@ pub struct Shield<U: User> {
     actions: Arc<HashMap<String, Arc<dyn Action>>>,
     methods: Arc<OrderedHashMap<String, Arc<dyn ErasedMethod>>>,
     options: ShieldOptions,
-    hooks: Vec<Arc<dyn ShieldHooks>>,
+    hooks: Vec<Arc<dyn Hooks>>,
 }
 
-impl<U: User> Shield<U> {
+impl<U: User + 'static> Shield<U> {
     pub fn new<S>(storage: S, methods: Vec<Arc<dyn ErasedMethod>>, options: ShieldOptions) -> Self
+    where
+        S: Storage<U> + 'static,
+    {
+        Self::new_with_hooks(storage, methods, options, vec![])
+    }
+
+    pub fn new_with_hooks<S>(
+        storage: S,
+        methods: Vec<Arc<dyn ErasedMethod>>,
+        options: ShieldOptions,
+        hooks: Vec<Arc<dyn Hooks>>,
+    ) -> Self
     where
         S: Storage<U> + 'static,
     {
@@ -48,7 +60,7 @@ impl<U: User> Shield<U> {
         // TOOD: Check for duplicate action and method IDs.
 
         Self {
-            storage: Arc::new(storage),
+            storage: Arc::new(StorageWithHooks::new(storage, hooks.clone())),
             actions: Arc::new(
                 actions
                     .into_iter()
@@ -62,13 +74,8 @@ impl<U: User> Shield<U> {
                     .collect(),
             ),
             options,
-            hooks: vec![],
+            hooks,
         }
-    }
-
-    pub fn register_hooks<H: ShieldHooks + 'static>(mut self, hooks: H) -> Self {
-        self.hooks.push(Arc::new(hooks));
-        self
     }
 
     pub fn storage(&self) -> &dyn Storage<U> {

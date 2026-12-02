@@ -33,7 +33,7 @@ pub trait DynShield: Send + Sync {
 }
 
 #[async_trait]
-impl<U: User> DynShield for Shield<U> {
+impl<U: User + 'static> DynShield for Shield<U> {
     async fn action_forms(
         &self,
         action_id: &str,
