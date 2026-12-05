@@ -133,54 +133,54 @@ impl<U: User + 'static> Shield<U> {
         if let Some(action) = self.actions.get(action_id) {
             action_name = Some(action.name().to_owned());
             forms = action.forms().await?;
-        } else {
-            for (method_id, method) in self.methods.iter() {
-                let Some(action) = method.erased_action_by_id(action_id) else {
-                    continue;
-                };
+        }
 
-                let (base_session, method_session) = {
-                    let session_data = session.data();
-                    let session_data = session_data
-                        .lock()
-                        .map_err(|err| SessionError::Lock(err.to_string()))?;
+        for (method_id, method) in self.methods.iter() {
+            let Some(action) = method.erased_action_by_id(action_id) else {
+                continue;
+            };
 
-                    (
-                        session_data.base.clone(),
-                        method.erased_deserialize_session(session_data.method_str(method_id))?,
-                    )
-                };
+            let (base_session, method_session) = {
+                let session_data = session.data();
+                let session_data = session_data
+                    .lock()
+                    .map_err(|err| SessionError::Lock(err.to_string()))?;
 
-                let name = action.erased_name();
-                if let Some(action_name) = &action_name
-                    && *action_name != name
-                {
-                    warn!("Action name mismatch `{}` != `{}`", action_name, name);
-                }
-                action_name = Some(name);
+                (
+                    session_data.base.clone(),
+                    method.erased_deserialize_session(session_data.method_str(method_id))?,
+                )
+            };
 
-                let mut provider_forms = vec![];
-                for (provider_id, provider) in method.erased_providers().await? {
-                    if !action.erased_condition(&*provider, &base_session, &*method_session)? {
-                        continue;
-                    }
-
-                    let forms = action.erased_forms(provider).await?;
-                    for form in forms {
-                        provider_forms.push(ActionProviderForm {
-                            id: provider_id.clone(),
-                            form,
-                        });
-                    }
-                }
-
-                provider_forms.sort_by(|a, b| a.id.cmp(&b.id));
-
-                method_forms.push(ActionMethodForm {
-                    id: method_id.clone(),
-                    provider_forms,
-                });
+            let name = action.erased_name();
+            if let Some(action_name) = &action_name
+                && *action_name != name
+            {
+                warn!("Action name mismatch `{}` != `{}`", action_name, name);
             }
+            action_name = Some(name);
+
+            let mut provider_forms = vec![];
+            for (provider_id, provider) in method.erased_providers().await? {
+                if !action.erased_condition(&*provider, &base_session, &*method_session)? {
+                    continue;
+                }
+
+                let forms = action.erased_forms(provider).await?;
+                for form in forms {
+                    provider_forms.push(ActionProviderForm {
+                        id: provider_id.clone(),
+                        form,
+                    });
+                }
+            }
+
+            provider_forms.sort_by(|a, b| a.id.cmp(&b.id));
+
+            method_forms.push(ActionMethodForm {
+                id: method_id.clone(),
+                provider_forms,
+            });
         }
 
         Ok(ActionForms {
